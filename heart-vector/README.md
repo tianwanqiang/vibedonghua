@@ -51,11 +51,16 @@
 - `output/video2_trajectory_overview.png`：整段心形重心轨迹
 - `output/video2_trajectory_frame_0000.png` 等核对帧
 
+成片写在 `output/video2_trajectory.mp4`。索引放在文件开头，方便浏览器直接播放。
+
 ```bash
 processing cli --sketch="$PWD/heart-vector/VisualizeTrajectory" --run
 ffmpeg -y -framerate 30 -start_number 0 -i /tmp/v2traj/frame_%04d.png \
-  -i video2.mp4 -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac \
-  video2_trajectory.mp4
+  -i video2.mp4 -map 0:v:0 -map 1:a:0 \
+  -c:v libx264 -profile:v main -level 3.1 -pix_fmt yuv420p -bf 0 \
+  -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+  -c:a aac -b:a 128k -ac 2 -movflags +faststart \
+  heart-vector/output/video2_trajectory.mp4
 ```
 
 ## 重新运行
