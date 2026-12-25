@@ -30,6 +30,9 @@ void setup() {
   float centerX = EXPECTED_W / 2.0;
   float centerY = EXPECTED_H / 2.0;
   int visibleCount = 0;
+  boolean trackingHeart = true;
+  float prevHeartX = 0;
+  float prevHeartY = 0;
 
   for (int i = 0; i < names.length; i++) {
     PImage frame = loadImage(FRAME_DIR + "/" + names[i]);
@@ -46,9 +49,20 @@ void setup() {
 
     centerX = frame.width / 2.0;
     centerY = frame.height / 2.0;
-    float[] heart = heartCentroid(frame);
+    float[] heart = trackingHeart ? heartCentroid(frame) : null;
     boolean visible = heart != null;
-    if (visible) visibleCount++;
+    if (visible && visibleCount > 0) {
+      float jump = dist(heart[0], heart[1], prevHeartX, prevHeartY);
+      if (jump > 90) visible = false;
+    }
+    if (visible) {
+      visibleCount++;
+      prevHeartX = heart[0];
+      prevHeartY = heart[1];
+    } else {
+      trackingHeart = false;
+      heart = null;
+    }
 
     float t = i / FPS;
     String heartX = visible ? nf(heart[0], 0, 3) : "";
@@ -92,7 +106,7 @@ void setup() {
   json.add("    \"nx\": " + nf(centerX / EXPECTED_W, 0, 6) + ",");
   json.add("    \"ny\": " + nf(centerY / EXPECTED_H, 0, 6));
   json.add("  },");
-  json.add("  \"note\": \"Every frame of this video is 720x1280, so the picture center stays at (360, 640). heart_center is the purple drawing centroid while it remains in view.\",");
+  json.add("  \"note\": \"Every frame of this video is 720x1280, so the picture center stays at (360, 640). heart_center is the compact purple heart blob while it remains in view.\",");
   json.add("  \"heart_visible_frames\": " + visibleCount + ",");
   json.add("  \"frames\": [");
   json.addAll(jsonFrames);
@@ -124,37 +138,70 @@ float[] heartCentroid(PImage frame) {
   frame.loadPixels();
   int w = frame.width;
   int h = frame.height;
-  double sx = 0;
-  double sy = 0;
-  int count = 0;
-  int minX = w, minY = h, maxX = -1, maxY = -1;
+  boolean[] purple = new boolean[w * h];
+  for (int i = 0; i < frame.pixels.length; i++) {
+    int c = frame.pixels[i];
+    int r = (c >> 16) & 0xFF;
+    int g = (c >> 8) & 0xFF;
+    int b = c & 0xFF;
+    purple[i] = r > 70 && b > 70 && (r - g) > 25 && (b - g) > 15 && (r + b - 2 * g) > 50;
+  }
 
-  for (int y = 0; y < h; y++) {
-    for (int x = 0; x < w; x++) {
-      int c = frame.pixels[y * w + x];
-      int r = (c >> 16) & 0xFF;
-      int g = (c >> 8) & 0xFF;
-      int b = c & 0xFF;
-      boolean purple = r > 70 && b > 70 && (r - g) > 25 && (b - g) > 15 && (r + b - 2 * g) > 50;
-      if (!purple) continue;
+  // Later frames also contain pink keys and other colored objects. Keep only a
+  // compact purple blob, which is the drawn heart, including when it is partly
+  // cut off at the bottom edge.
+  boolean[] seen = new boolean[w * h];
+  int[] stack = new int[w * h];
+  int bestCount = 0;
+  double bestX = 0;
+  double bestY = 0;
+
+  for (int start = 0; start < purple.length; start++) {
+    if (!purple[start] || seen[start]) continue;
+    int sp = 0;
+    stack[sp++] = start;
+    seen[start] = true;
+    int count = 0;
+    double sx = 0;
+    double sy = 0;
+    int minX = w, minY = h, maxX = -1, maxY = -1;
+    while (sp > 0) {
+      int p = stack[--sp];
+      int x = p % w;
+      int y = p / w;
+      count++;
       sx += x + 0.5;
       sy += y + 0.5;
-      count++;
       if (x < minX) minX = x;
       if (y < minY) minY = y;
       if (x > maxX) maxX = x;
       if (y > maxY) maxY = y;
+      for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+          if (dx == 0 && dy == 0) continue;
+          int xx = x + dx;
+          int yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          int q = yy * w + xx;
+          if (purple[q] && !seen[q]) {
+            seen[q] = true;
+            stack[sp++] = q;
+          }
+        }
+      }
+    }
+    int bw = maxX - minX + 1;
+    int bh = maxY - minY + 1;
+    boolean compact = count >= 800 && bw >= 28 && bh >= 28 && bw <= 220 && bh <= 220;
+    if (compact && count > bestCount) {
+      bestCount = count;
+      bestX = sx / count;
+      bestY = sy / count;
     }
   }
 
-  // The heart is a compact purple blob. Later shots pick up pink keys, bottles,
-  // and motion-blurred color, which spread across a much larger box.
-  if (count < 5000) return null;
-  int bw = maxX - minX + 1;
-  int bh = maxY - minY + 1;
-  if (bw > 240 || bh > 240) return null;
-  if (bw < 60 || bh < 60) return null;
-  return new float[] { (float)(sx / count), (float)(sy / count) };
+  if (bestCount == 0) return null;
+  return new float[] { (float)bestX, (float)bestY };
 }
 
 void saveAnnotated(PImage frame, int index, float cx, float cy, float[] heart) {

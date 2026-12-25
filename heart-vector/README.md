@@ -28,7 +28,7 @@
 - `output/video2_frame_centers.json`
 - `output/video2_frame_centers.csv`
 
-同一文件里还记录了紫色心形仍在画面中时的重心。心形在第 0–81 帧可见，之后镜头离开纸面。
+同一文件里还记录了紫色心形仍在画面中时的重心。心形在第 0–102 帧可见，之后镜头离开纸面。
 
 核对图：
 
@@ -37,6 +37,26 @@
 - `output/video2_center_frame_0373.png`
 
 红十字是画面中心，青十字是当时的心形重心。
+
+## 3. 视频 2 坐标轨迹
+
+`VisualizeTrajectory` 读取 `output/video2_frame_centers.csv`，把记录下来的位置画回视频 2：
+
+- 红十字：画面中心，始终在 `(360, 640)`
+- 青线：心形重心在第 0–102 帧里的移动轨迹
+- 心形离开画面后，只保留画面中心。先前记下的画面坐标不再画到后面的镜头上
+
+输出：
+
+- `output/video2_trajectory_overview.png`：整段心形重心轨迹
+- `output/video2_trajectory_frame_0000.png` 等核对帧
+
+```bash
+processing cli --sketch="$PWD/heart-vector/VisualizeTrajectory" --run
+ffmpeg -y -framerate 30 -start_number 0 -i /tmp/v2traj/frame_%04d.png \
+  -i video2.mp4 -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac \
+  video2_trajectory.mp4
+```
 
 ## 重新运行
 
